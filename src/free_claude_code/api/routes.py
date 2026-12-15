@@ -6,6 +6,7 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
 from loguru import logger
 from pydantic import ValidationError
 
@@ -31,6 +32,7 @@ from free_claude_code.core.json_types import JsonObject, JsonValue
 from free_claude_code.core.openai_responses import OpenAIResponsesRequest
 from free_claude_code.core.trace import trace_event
 
+from .admin_security import remote_admin_enabled
 from .dependencies import (
     get_services,
     get_settings,
@@ -378,9 +380,12 @@ async def probe_count_tokens(_auth=Depends(require_anthropic_proxy_auth)):
 
 @router.get("/")
 async def root(
+    request: Request,
     settings: Settings = Depends(get_settings),
     _auth=Depends(require_proxy_auth),
 ):
+    if remote_admin_enabled() and "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse(url="/admin", status_code=307)
     return {
         "status": "ok",
         "provider": parse_provider_type(settings.model),

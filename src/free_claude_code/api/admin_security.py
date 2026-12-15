@@ -1,9 +1,20 @@
 """Shared local-only security boundary for Admin product surfaces."""
 
 import ipaddress
+import os
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
+
+_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def remote_admin_enabled() -> bool:
+    """Return whether remote Admin access is explicitly enabled for reverse-proxy deployments."""
+
+    return (
+        os.environ.get("FCC_ALLOW_REMOTE_ADMIN", "").strip().lower() in _TRUTHY_VALUES
+    )
 
 
 def _is_loopback_host(host: str | None) -> bool:
@@ -56,7 +67,10 @@ def _authority_is_local(authority: str | None) -> bool:
 
 
 def require_loopback_admin(request: Request) -> None:
-    """Allow Admin access only from the local machine."""
+    """Allow Admin access only from the local machine unless explicitly proxied."""
+
+    if remote_admin_enabled():
+        return
 
     client_host = request.client.host if request.client else None
     if not _is_loopback_host(client_host):
